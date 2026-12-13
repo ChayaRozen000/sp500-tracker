@@ -19,7 +19,22 @@ NAME = "Next Vision"
 NAME_HE = "נקסט ויזן"
 TICKER = "NXSN"
 DIVISOR = 100  # Yahoo מחזיר מחירים של מניות ת"א באגורות; מחלקים ל-100 לקבלת שקלים
+UNIT_THRESHOLD = 1000  # מחיר גולמי מתחת לערך הזה כבר בשקלים (באגורות המחיר הוא אלפים)
 SITE_URL = os.environ.get("SITE_URL", "https://chayarozen000.github.io/sp500-tracker")
+
+
+def normalize_prices(raw):
+    """Yahoo לפעמים מערבב באותה סדרה מחירים באגורות ובשקלים.
+    מחירי המניה באגורות הם אלפים, ובשקלים עשרות/מאות - לכן מה שמתחת לסף כבר בשקלים."""
+    s = raw.where(raw < UNIT_THRESHOLD, raw / DIVISOR)
+    med = s.rolling(11, center=True, min_periods=3).median()
+    ok = (s / med - 1).abs() < 0.6  # זורק נקודות חריגות בעליל
+    dropped = int((~ok).sum())
+    if dropped:
+        print(f"הוסרו {dropped} נקודות חריגות")
+    s = s[ok]
+    print(f"טווח: מינימום {s.min():.2f} ב-{s.idxmin():%d/%m/%Y}, מקסימום {s.max():.2f} ב-{s.idxmax():%d/%m/%Y}")
+    return s
 
 
 def pct(new, old):
@@ -101,7 +116,7 @@ footer{color:var(--muted);font-size:12px;margin-top:22px;text-align:center}
     <div class="sub">בורסת תל אביב · סגירה אחרונה: __LAST_DATE__</div>
   </div></div>
   <div class="price">__LAST_PRICE__ ₪</div>
-  <div class="row">__DAY_CHIP__ <span class="sub">__DAY_AMOUNT__ ₪ מהיום הקודם</span></div>
+  <div class="row">__DAY_CHIP__ <span class="sub"><span dir="ltr">__DAY_AMOUNT__ ₪</span> מהיום הקודם</span></div>
 
   <div class="panel">
     <div class="head">
@@ -254,7 +269,7 @@ border:1px solid #e5e7eb;border-radius:12px;overflow:hidden">
   <div style="padding:20px">
     <div style="font-size:38px;font-weight:bold;direction:ltr;text-align:right">₪{s["last"]:,.2f}</div>
     <div style="margin-top:2px">{chip_inline(s["day"])}
-      <span style="color:#6b7280;font-size:13px">({s["last"] - s["prev"]:+.2f} ₪ מהיום הקודם)</span></div>
+      <span style="color:#6b7280;font-size:13px">(<span dir="ltr">{s["last"] - s["prev"]:+.2f} ₪</span> מהיום הקודם)</span></div>
     <div style="font-size:26px;line-height:1;letter-spacing:1px;color:{color};margin:18px 0 4px;
       direction:ltr;text-align:right">{spark}</div>
     <div style="font-size:12px;color:#9ca3af;margin-bottom:12px">30 ימי המסחר האחרונים</div>
@@ -298,7 +313,8 @@ def send_email(subject, html):
 
 # ---------------------------------------------------------------- ראשי
 def main():
-    hist = yf.Ticker(SYMBOL).history(period="1y")["Close"].dropna() / DIVISOR
+    raw = yf.Ticker(SYMBOL).history(period="1y", auto_adjust=False)["Close"].dropna()
+    hist = normalize_prices(raw)
     if len(hist) < 22:
         raise RuntimeError("לא התקבלו מספיק נתונים")
 
