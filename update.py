@@ -19,6 +19,7 @@ NAME = "Next Vision"
 NAME_HE = "נקסט ויזן"
 TICKER = "NXSN"
 DIVISOR = 100  # Yahoo מחזיר מחירים של מניות ת"א באגורות; מחלקים ל-100 לקבלת שקלים
+ALERT_PCT = 5.0  # תנועה יומית (באחוזים, למעלה או למטה) שמפעילה מייל התראה
 UNIT_THRESHOLD = 1000  # מחיר גולמי מתחת לערך הזה כבר בשקלים (באגורות המחיר הוא אלפים)
 SITE_URL = os.environ.get("SITE_URL", "https://chayarozen000.github.io/sp500-tracker")
 
@@ -246,6 +247,16 @@ def build_site(s, data, cards_html, rows_html):
 
 # ---------------------------------------------------------------- מייל
 def build_email(s, spark):
+    alert = abs(s["day"]) >= ALERT_PCT
+    banner = ""
+    if alert:
+        up = s["day"] > 0
+        word = "זינוק" if up else "ירידה חדה"
+        bg, fg = ("#e8f5e9", "#0a6b2d") if up else ("#ffebee", "#a61b1b")
+        banner = (
+            f'<div style="background:{bg};color:{fg};padding:12px 20px;font-weight:bold;font-size:15px">'
+            f'🔔 התראה: {word} של {abs(s["day"]):.1f}% ביום המסחר האחרון</div>'
+        )
     color = "#0a8f3c" if s["month"] >= 0 else "#c62828"
     rows = [
         ("5 ימי מסחר", chip_inline(s["week"])),
@@ -266,6 +277,7 @@ border:1px solid #e5e7eb;border-radius:12px;overflow:hidden">
     <div style="font-size:13px;opacity:.75">עדכון יומי · {s["last_date"]:%d/%m/%Y}</div>
     <div style="font-size:20px;font-weight:bold;margin-top:2px">{NAME_HE} ({TICKER})</div>
   </div>
+  {banner}
   <div style="padding:20px">
     <div style="font-size:38px;font-weight:bold;direction:ltr;text-align:right">₪{s["last"]:,.2f}</div>
     <div style="margin-top:2px">{chip_inline(s["day"])}
@@ -280,7 +292,8 @@ border:1px solid #e5e7eb;border-radius:12px;overflow:hidden">
     </div>
   </div>
 </div>"""
-    subject = f'{NAME_HE}: ₪{s["last"]:,.2f} ({s["day"]:+.2f}%) – {s["last_date"]:%d/%m/%Y}'
+    prefix = "🔔 התראה: " if alert else ""
+    subject = f'{prefix}{NAME_HE}: ₪{s["last"]:,.2f} (\u200e{s["day"]:+.2f}%) – {s["last_date"]:%d/%m/%Y}'
     return subject, html
 
 
